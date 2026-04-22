@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ Gold Trading Bot V2</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+
+<style>
+:root {
+  --bg: #0d1117; --bg2: #161b22; --bg3: #21262d; --border: #30363d;
+  --text: #e6edf3; --text2: #8b949e; --green: #3fb950; --red: #f85149;
+  --blue: #58a6ff; --gold: #f0c040; --orange: #d29922;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+
+/* Sidebar */
+.sidebar { width: 240px; background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+.sidebar-header { padding: 20px 16px 10px; text-align: center; border-bottom: 1px solid var(--border); }
+.sidebar-header h1 { font-size: 18px; color: var(--gold); }
+.sidebar-header p { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.status-panel { padding: 16px; border-bottom: 1px solid var(--border); }
+.status-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 13px; }
+.status-label { color: var(--text2); }
+.status-value { font-weight: 600; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+.dot-on { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.dot-off { background: var(--red); }
+.price-big { font-size: 22px; font-weight: 700; text-align: center; padding: 12px 0; color: var(--gold); }
+.trend-badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+.trend-bull { background: rgba(63,185,80,0.15); color: var(--green); }
+.trend-bear { background: rgba(248,81,73,0.15); color: var(--red); }
+.trend-neutral { background: rgba(139,148,158,0.15); color: var(--text2); }
+.sidebar-buttons { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.btn { padding: 10px 16px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-start { background: var(--green); color: #000; }
+.btn-start:hover:not(:disabled) { background: #2ea043; }
+.btn-stop { background: var(--red); color: #fff; }
+.btn-stop:hover:not(:disabled) { background: #da3633; }
+.btn-test { background: var(--bg3); color: var(--text2); border: 1px solid var(--border); }
+.btn-test:hover { background: var(--border); }
+.sidebar-footer { margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text2); text-align: center; }
+
+/* Main */
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.tabs { display: flex; background: var(--bg2); border-bottom: 1px solid var(--border); }
+.tab { padding: 10px 24px; font-size: 13px; color: var(--text2); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.tab:hover { color: var(--text); background: var(--bg3); }
+.tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+.tab-content { flex: 1; overflow: auto; display: none; }
+.tab-content.active { display: flex; flex-direction: column; }
+
+/* Dashboard */
+.dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.card-title { font-size: 13px; color: var(--text2); margin-bottom: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.signal-text { font-size: 14px; padding: 10px; background: var(--bg3); border-radius: 6px; word-break: break-all; min-height: 40px; }
+.ind-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ind-item { background: var(--bg3); padding: 8px 12px; border-radius: 6px; }
+.ind-name { font-size: 11px; color: var(--text2); }
+.ind-val { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.pos-table { width: 100%; font-size: 13px; border-collapse: collapse; }
+.pos-table th { text-align: left; color: var(--text2); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.pos-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.pos-empty { color: var(--text2); font-style: italic; padding: 20px; text-align: center; }
+
+
+
+/* Settings */
+.settings-container { padding: 16px; max-width: 900px; }
+.settings-section { margin-bottom: 24px; }
+.settings-section h3 { font-size: 14px; color: var(--gold); margin-bottom: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.field { display: flex; flex-direction: column; }
+.field label { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+.field input, .field select { background: var(--bg3); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.field input:focus, .field select:focus { outline: none; border-color: var(--blue); }
+.field-wide { grid-column: span 2; }
+
+/* Symbol autocomplete */
+.sym-wrap { position: relative; }
+.sym-wrap input { width: 100%; }
+.sym-dropdown { position: absolute; top: calc(100% + 2px); left: 0; right: 0; background: var(--bg3); border: 1px solid var(--blue); border-radius: 6px; max-height: 220px; overflow-y: auto; z-index: 200; display: none; }
+.sym-dropdown.open { display: block; }
+.sym-item { padding: 7px 12px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--border); }
+.sym-item:last-child { border-bottom: none; }
+.sym-item:hover, .sym-item.active { background: var(--blue); color: #fff; }
+.sym-item mark { background: none; color: var(--gold); font-weight: 700; }
+.sym-loading { padding: 10px 12px; font-size: 12px; color: var(--text2); font-style: italic; }
+.toggle-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.toggle { position: relative; width: 36px; height: 20px; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle .slider { position: absolute; inset: 0; background: var(--bg3); border-radius: 10px; cursor: pointer; transition: 0.2s; border: 1px solid var(--border); }
+.toggle .slider:before { content: ''; position: absolute; width: 14px; height: 14px; left: 2px; bottom: 2px; background: var(--text2); border-radius: 50%; transition: 0.2s; }
+.toggle input:checked + .slider { background: var(--green); border-color: var(--green); }
+.toggle input:checked + .slider:before { transform: translateX(16px); background: #fff; }
+.toggle-label { font-size: 13px; }
+.btn-save { background: var(--blue); color: #fff; padding: 10px 32px; font-size: 14px; margin-top: 16px; }
+.btn-save:hover { background: #4090e0; }
+
+/* Log */
+.log-container { flex: 1; display: flex; flex-direction: column; padding: 8px; }
+.log-box { flex: 1; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; overflow-y: auto; line-height: 1.6; }
+.log-line { padding: 1px 0; }
+.log-info { color: var(--text); }
+.log-warn { color: var(--orange); }
+.log-error { color: var(--red); }
+.log-success { color: var(--green); }
+.log-toolbar { display: flex; gap: 8px; padding: 8px 0; }
+
+/* Toast */
+.toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; font-size: 13px; z-index: 999; animation: fadeIn 0.3s; }
+.toast-ok { background: rgba(63,185,80,0.9); color: #fff; }
+.toast-err { background: rgba(248,81,73,0.9); color: #fff; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; } }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .dash-grid { grid-template-columns: 1fr; }
+  .sidebar { width: 200px; }
+}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-header">
+    <h1>⚡ GOLD BOT V2</h1>
+    <p id="sidebar-symbol">XAUT / USDT</p>
+  </div>
+  <div class="status-panel">
+    <div class="status-row">
+      <span class="status-label">Trạng thái</span>
+      <span id="st-status"><span class="status-dot dot-off"></span>Offline</span>
+    </div>
+    <div class="price-big" id="st-price">$0.00</div>
+    <div class="status-row">
+      <span class="status-label">Balance</span>
+      <span class="status-value" id="st-balance">—</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">Trend 15m</span>
+      <span id="st-trend"><span class="trend-badge trend-neutral">N/A</span></span>
+    </div>
+  </div>
+  <div class="sidebar-buttons">
+    <button class="btn btn-start" id="btn-start" onclick="startBot()">▶ Khởi động Bot</button>
+    <button class="btn btn-stop" id="btn-stop" onclick="stopBot()" disabled>■ Dừng Bot</button>
+    <button class="btn btn-test" onclick="testConn()">🔗 Test kết nối</button>
+  </div>
+  <div class="sidebar-footer">Gold Trading Bot V2<br>Backtest: PF 2.52 | WR ~69%</div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="tabs">
+    <div class="tab active" data-tab="dashboard">📊 Dashboard</div>
+    <div class="tab" data-tab="settings">⚙ Cài đặt</div>
+    <div class="tab" data-tab="log">📋 Nhật ký</div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="tab-content active" id="tab-dashboard">
+    <div class="dash-grid">
+      <div class="card" style="grid-column: span 2;">
+        <div class="card-title">Tín hiệu hiện tại</div>
+        <div class="signal-text" id="dash-signal">Đang chờ...</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Chỉ báo Entry (1m)</div>
+        <div class="ind-grid" id="ind-grid"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Vị thế đang mở</div>
+        <div id="pos-area"><div class="pos-empty">Không có vị thế nào</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="tab-content" id="tab-settings" style="overflow-y: auto;">
+    <div class="settings-container">
+      <div class="settings-section">
+        <h3>🪙 Cặp coin giao dịch</h3>
+        <div class="settings-grid">
+          <div class="field field-wide">
+            <label>Symbol (định dạng: BASE_USDT)</label>
+            <div class="sym-wrap">
+              <input id="cfg-symbol" type="text" placeholder="XAUT_USDT" autocomplete="off"
+                     style="font-size:15px; font-weight:600; color:var(--gold);"
+                     oninput="symOnInput(this)" onkeydown="symOnKey(event)" onfocus="symOnInput(this)">
+              <div class="sym-dropdown" id="sym-dropdown"></div>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <span style="font-size:12px; color:var(--text2);">Chọn nhanh:</span>
+          <button class="btn btn-test" style="padding:4px 12px;font-size:12px;" onclick="setSymbol('XAUT_USDT')">XAUT/USDT</button>
+          <button class="btn btn-test" style="padding:4px 12px;font-size:12px;" onclick="setSymbol('BTC_USDT')">BTC/USDT</button>
+          <button class="btn btn-test" style="padding:4px 12px;font-size:12px;" onclick="setSymbol('ETH_USDT')">ETH/USDT</button>
+          <button class="btn btn-test" style="padding:4px 12px;font-size:12px;" onclick="setSymbol('SOL_USDT')">SOL/USDT</button>
+          <button class="btn btn-test" style="padding:4px 12px;font-size:12px;" onclick="setSymbol('BNB_USDT')">BNB/USDT</button>
+          <button class="btn btn-test" style="padding:4px 12px;font-size:12px;" onclick="setSymbol('DOGE_USDT')">DOGE/USDT</button>
+          <button class="btn btn-test" id="btn-refresh-sym" style="padding:4px 12px;font-size:12px;margin-left:8px;border-color:var(--text2);" onclick="refreshSymbols()" title="Fetch lại danh sách từ sàn">🔄 Cập nhật list</button>
+        </div>
+      </div>
+      <div class="settings-section">
+        <h3>🔑 API & Kết nối</h3>
+        <div class="settings-grid">
+          <div class="field field-wide"><label>u_id (Cookie)</label><input id="cfg-u_id" type="text"></div>
+          <div class="field field-wide"><label>Proxy</label><input id="cfg-proxy" type="text"></div>
+        </div>
+      </div>
+      <div class="settings-section">
+        <h3>💰 Giao dịch</h3>
+        <div class="settings-grid">
+          <div class="field"><label>Leverage</label><input id="cfg-leverage" type="number" value="10"></div>
+          <div class="field"><label>Margin Type</label><select id="cfg-margin_type"><option value="isolated">Isolated</option><option value="cross">Cross</option></select></div>
+          <div class="field"><label>Size (USDT)</label><input id="cfg-position_size_usdt" type="number" value="5"></div>
+          <div class="field"><label>Max vị thế</label><input id="cfg-max_positions" type="number" value="1"></div>
+        </div>
+      </div>
+      <div class="settings-section">
+        <h3>📐 Chỉ báo & Chiến lược</h3>
+        <div class="settings-grid">
+          <div class="field"><label>EMA nhanh</label><input id="cfg-ema_fast" type="number" value="5"></div>
+          <div class="field"><label>EMA trung</label><input id="cfg-ema_mid" type="number" value="10"></div>
+          <div class="field"><label>EMA chậm</label><input id="cfg-ema_slow" type="number" value="20"></div>
+          <div class="field"><label>BB Period</label><input id="cfg-bb_period" type="number" value="20"></div>
+          <div class="field"><label>BB Std</label><input id="cfg-bb_std" type="number" step="0.1" value="2.0"></div>
+          <div class="field"><label>TP Factor</label><input id="cfg-tp_factor" type="number" step="0.1" value="1.0"></div>
+          <div class="field"><label>SL Factor</label><input id="cfg-sl_factor" type="number" step="0.1" value="0.5"></div>
+          <div class="field"><label>Min R:R</label><input id="cfg-min_rr_ratio" type="number" step="0.1" value="1.5"></div>
+          <div class="field"><label>EMA Spread 15m</label><input id="cfg-min_ema_spread" type="number" step="0.01" value="0.15"></div>
+          <div class="field"><label>Min ADX</label><input id="cfg-min_adx" type="number" value="20"></div>
+          <div class="field"><label>Min Confluence</label><input id="cfg-min_confluence" type="number" value="4"></div>
+        </div>
+      </div>
+      <div class="settings-section">
+        <h3>🎯 Bộ lọc</h3>
+        <div class="settings-grid">
+          <div class="field"><label>RSI5 Long Min</label><input id="cfg-rsi5_long_min" type="number" value="57"></div>
+          <div class="field"><label>RSI5 Short Max</label><input id="cfg-rsi5_short_max" type="number" value="45"></div>
+          <div class="field"><label>WillR Low</label><input id="cfg-willr_low" type="number" value="-85"></div>
+          <div class="field"><label>WillR High</label><input id="cfg-willr_high" type="number" value="-15"></div>
+          <div class="field"><label>Min ATR %</label><input id="cfg-min_atr_pct" type="number" step="0.01" value="0.10"></div>
+        </div>
+        <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 16px;">
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-use_rsi5_filter"><span class="slider"></span></label><span class="toggle-label">RSI5 Filter</span></div>
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-use_willr_filter"><span class="slider"></span></label><span class="toggle-label">Williams %R</span></div>
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-use_atr_filter"><span class="slider"></span></label><span class="toggle-label">ATR Filter</span></div>
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-use_stoch_filter"><span class="slider"></span></label><span class="toggle-label">Stoch K/D</span></div>
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-use_macd_filter"><span class="slider"></span></label><span class="toggle-label">MACD</span></div>
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-require_entry_ema_align"><span class="slider"></span></label><span class="toggle-label">EMA Align 1m</span></div>
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-use_trend_exit"><span class="slider"></span></label><span class="toggle-label">Trend Exit</span></div>
+          <div class="toggle-row"><label class="toggle"><input type="checkbox" id="cfg-use_session_filter"><span class="slider"></span></label><span class="toggle-label">Session Filter</span></div>
+        </div>
+        <div style="margin-top: 10px;">
+          <div class="field"><label>Skip Hours (vd: 3,4,7)</label><input id="cfg-skip_hours" value="3,4,7"></div>
+        </div>
+      </div>
+      <button class="btn btn-save" onclick="saveConfig()">💾 Lưu cài đặt</button>
+    </div>
+  </div>
+
+  <!-- LOG -->
+  <div class="tab-content" id="tab-log">
+    <div class="log-container">
+      <div class="log-toolbar">
+        <button class="btn btn-test" onclick="clearLog()">🗑 Xóa nhật ký</button>
+      </div>
+      <div class="log-box" id="log-box"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  Socket.IO
+// ═══════════════════════════════════════════════════
+const socket = io();
+
+socket.on('state', (s) => {
+  // Status
+  const stEl = document.getElementById('st-status');
+  if (s.running) {
+    stEl.innerHTML = '<span class="status-dot dot-on"></span>Online';
+  } else {
+    stEl.innerHTML = '<span class="status-dot dot-off"></span>Offline';
+  }
+
+  // Price
+  if (s.price) document.getElementById('st-price').textContent = '$' + Number(s.price).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+  // Balance
+  if (s.balance !== undefined) document.getElementById('st-balance').textContent = '$' + Number(s.balance).toLocaleString('en', {minimumFractionDigits: 2});
+
+  // Trend
+  const trendEl = document.getElementById('st-trend');
+  const tc = s.trend === 'BULLISH' ? 'trend-bull' : s.trend === 'BEARISH' ? 'trend-bear' : 'trend-neutral';
+  trendEl.innerHTML = `<span class="trend-badge ${tc}">${s.trend || 'N/A'}</span>`;
+
+  // Signal
+  if (s.signal) document.getElementById('dash-signal').textContent = s.signal;
+
+  // Indicators
+  if (s.indicators) {
+    const grid = document.getElementById('ind-grid');
+    grid.innerHTML = '';
+    const order = ['EMA5','EMA10','EMA20','BB Upper','BB Middle','BB Lower','BB Width','ADX','RSI','MACD Hist'];
+    for (const k of order) {
+      const v = s.indicators[k];
+      if (v === undefined) continue;
+      const div = document.createElement('div');
+      div.className = 'ind-item';
+      div.innerHTML = `<div class="ind-name">${k}</div><div class="ind-val">${v !== null ? (typeof v === 'number' ? v.toFixed(2) : v) : '—'}</div>`;
+      grid.appendChild(div);
+    }
+  }
+
+  // Positions
+  if (s.positions !== undefined) {
+    const area = document.getElementById('pos-area');
+    if (s.positions.length === 0) {
+      area.innerHTML = '<div class="pos-empty">Không có vị thế nào</div>';
+    } else {
+      let html = '<table class="pos-table"><tr><th>Side</th><th>Vol</th><th>Entry</th><th>PnL</th><th>Lever</th></tr>';
+      for (const p of s.positions) {
+        const color = p.side === 'LONG' ? 'var(--green)' : 'var(--red)';
+        html += `<tr><td style="color:${color};font-weight:600">${p.side}</td><td>${p.vol}</td><td>${p.entry}</td><td>${p.pnl}</td><td>${p.leverage}x</td></tr>`;
+      }
+      html += '</table>';
+      area.innerHTML = html;
+    }
+  }
+});
+
+socket.on('logs', (data) => {
+  const box = document.getElementById('log-box');
+  for (const msg of data.messages) {
+    const div = document.createElement('div');
+    div.className = 'log-line';
+    if (msg.includes('[ERROR]')) div.className += ' log-error';
+    else if (msg.includes('[WARN]')) div.className += ' log-warn';
+    else if (msg.includes('[SUCCESS]')) div.className += ' log-success';
+    else div.className += ' log-info';
+    div.textContent = msg;
+    box.appendChild(div);
+  }
+  box.scrollTop = box.scrollHeight;
+});
+
+// ═══════════════════════════════════════════════════
+//  Tabs
+// ═══════════════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ═══════════════════════════════════════════════════
+//  Bot Controls
+// ═══════════════════════════════════════════════════
+async function startBot() {
+  const r = await fetch('/api/start', {method: 'POST'});
+  const d = await r.json();
+  if (d.ok) {
+    document.getElementById('btn-start').disabled = true;
+    document.getElementById('btn-stop').disabled = false;
+    toast('Bot đã khởi động!', 'ok');
+  } else {
+    toast(d.message || 'Lỗi', 'err');
+  }
+}
+async function stopBot() {
+  await fetch('/api/stop', {method: 'POST'});
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled = true;
+  toast('Bot đã dừng', 'ok');
+}
+
+async function testConn() {
+  toast('Đang test...', 'ok');
+  const r = await fetch('/api/test', {method: 'POST'});
+  const d = await r.json();
+  if (d.connection) {
+    let msg = 'Kết nối OK';
+    if (d.auth) msg += ` | Auth OK | Balance: $${Number(d.balance).toFixed(2)}`;
+    else msg += ' | Auth: chưa xác thực';
+    toast(msg, 'ok');
+  } else {
+    toast('Kết nối thất bại: ' + (d.error || ''), 'err');
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  Config
+// ═══════════════════════════════════════════════════
+const CFG_NUMBERS = ['leverage','position_size_usdt','max_positions','ema_fast','ema_mid','ema_slow',
+  'bb_period','bb_std','tp_factor','sl_factor','min_rr_ratio','min_ema_spread',
+  'min_adx','min_confluence','rsi5_long_min','rsi5_short_max','willr_low','willr_high','min_atr_pct'];
+const CFG_BOOLS = ['use_rsi5_filter','use_willr_filter','use_atr_filter','use_stoch_filter',
+  'use_macd_filter','require_entry_ema_align','use_trend_exit','use_session_filter'];
+const CFG_STRINGS = ['u_id','proxy','symbol','margin_type'];
+
+async function loadConfig() {
+  const r = await fetch('/api/config');
+  const cfg = await r.json();
+
+  for (const k of CFG_STRINGS) {
+    const el = document.getElementById('cfg-' + k);
+    if (el) el.value = cfg[k] || '';
+  }
+  for (const k of CFG_NUMBERS) {
+    const el = document.getElementById('cfg-' + k);
+    if (el) el.value = cfg[k] !== undefined ? cfg[k] : '';
+  }
+  for (const k of CFG_BOOLS) {
+    const el = document.getElementById('cfg-' + k);
+    if (el) el.checked = !!cfg[k];
+  }
+  // skip_hours
+  const sh = cfg.skip_hours || [];
+  document.getElementById('cfg-skip_hours').value = sh.join(',');
+  // Update sidebar symbol
+  const sym = cfg.symbol || 'XAUT_USDT';
+  document.getElementById('sidebar-symbol').textContent = sym.replace('_', ' / ');
+}
+
+async function saveConfig() {
+  const cfg = {};
+  for (const k of CFG_STRINGS) {
+    const el = document.getElementById('cfg-' + k);
+    if (el) cfg[k] = el.value.trim();
+  }
+  for (const k of CFG_NUMBERS) {
+    const el = document.getElementById('cfg-' + k);
+    if (el && el.value !== '') cfg[k] = Number(el.value);
+  }
+  for (const k of CFG_BOOLS) {
+    const el = document.getElementById('cfg-' + k);
+    if (el) cfg[k] = el.checked;
+  }
+  // skip_hours
+  const shVal = document.getElementById('cfg-skip_hours').value.trim();
+  cfg.skip_hours = shVal ? shVal.split(',').map(Number).filter(n => !isNaN(n)) : [];
+
+  const r = await fetch('/api/config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cfg)});
+  const d = await r.json();
+  if (d.ok) {
+    toast('Đã lưu cài đặt!', 'ok');
+    // Update sidebar symbol
+    const sym = cfg.symbol || 'XAUT_USDT';
+    document.getElementById('sidebar-symbol').textContent = sym.replace('_', ' / ');
+  } else toast('Lỗi: ' + d.error, 'err');
+}
+
+// ═══════════════════════════════════════════════════
+//  Symbol Autocomplete
+// ═══════════════════════════════════════════════════
+let _allSymbols = [];
+let _symLoaded = false;
+let _symActiveIdx = -1;
+
+async function loadSymbols() {
+  if (_symLoaded) return;
+  const dd = document.getElementById('sym-dropdown');
+  dd.innerHTML = '<div class="sym-loading">Đang tải danh sách coin...</div>';
+  dd.classList.add('open');
+  try {
+    const r = await fetch('/api/contracts');
+    _allSymbols = await r.json();
+    _symLoaded = true;
+  } catch(e) {
+    dd.innerHTML = '<div class="sym-loading">Lỗi tải danh sách</div>';
+    return;
+  }
+  symOnInput(document.getElementById('cfg-symbol'));
+}
+
+async function refreshSymbols() {
+  const btn = document.getElementById('btn-refresh-sym');
+  btn.disabled = true; btn.textContent = '⏳ Đang fetch...';
+  try {
+    const r = await fetch('/api/contracts/refresh', {method: 'POST'});
+    const d = await r.json();
+    if (d.ok) {
+      _allSymbols = [];
+      _symLoaded = false;
+      toast(`Đã cập nhật ${d.count} coin`, 'ok');
+      await loadSymbols();
+    } else {
+      toast('Lỗi: ' + (d.error || ''), 'err');
+    }
+  } catch(e) {
+    toast('Lỗi kết nối', 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = '🔄 Cập nhật list';
+  }
+}
+
+function symOnInput(input) {
+  if (!_symLoaded) { loadSymbols(); return; }
+  const q = input.value.trim().toUpperCase();
+  const dd = document.getElementById('sym-dropdown');
+  _symActiveIdx = -1;
+
+  const matches = q
+    ? _allSymbols.filter(s => s.includes(q)).slice(0, 30)
+    : _allSymbols.slice(0, 30);
+
+  if (matches.length === 0) { dd.classList.remove('open'); return; }
+
+  dd.innerHTML = matches.map((s, i) => {
+    const hi = q ? s.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), `<mark>${q}</mark>`) : s;
+    return `<div class="sym-item" data-sym="${s}" onmousedown="symPick('${s}')">${hi}</div>`;
+  }).join('');
+  dd.classList.add('open');
+}
+
+function symOnKey(e) {
+  const dd = document.getElementById('sym-dropdown');
+  const items = dd.querySelectorAll('.sym-item');
+  if (!dd.classList.contains('open') || items.length === 0) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    _symActiveIdx = Math.min(_symActiveIdx + 1, items.length - 1);
+    items.forEach((el, i) => el.classList.toggle('active', i === _symActiveIdx));
+    items[_symActiveIdx]?.scrollIntoView({block:'nearest'});
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    _symActiveIdx = Math.max(_symActiveIdx - 1, 0);
+    items.forEach((el, i) => el.classList.toggle('active', i === _symActiveIdx));
+    items[_symActiveIdx]?.scrollIntoView({block:'nearest'});
+  } else if (e.key === 'Enter' && _symActiveIdx >= 0) {
+    e.preventDefault();
+    symPick(items[_symActiveIdx].dataset.sym);
+  } else if (e.key === 'Escape') {
+    dd.classList.remove('open');
+  }
+}
+
+function symPick(sym) {
+  document.getElementById('cfg-symbol').value = sym;
+  document.getElementById('sym-dropdown').classList.remove('open');
+  document.getElementById('sidebar-symbol').textContent = sym.replace('_', ' / ');
+  _symActiveIdx = -1;
+}
+
+// Close dropdown when clicking outside
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.sym-wrap')) {
+    document.getElementById('sym-dropdown')?.classList.remove('open');
+  }
+});
+
+// ═══════════════════════════════════════════════════
+//  Helpers
+// ═══════════════════════════════════════════════════
+function clearLog() { document.getElementById('log-box').innerHTML = ''; }
+
+function setSymbol(sym) {
+  document.getElementById('cfg-symbol').value = sym;
+  document.getElementById('sidebar-symbol').textContent = sym.replace('_', ' / ');
+}
+
+function toast(msg, type) {
+  const t = document.createElement('div');
+  t.className = 'toast toast-' + type;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// Check initial status
+fetch('/api/status').then(r => r.json()).then(d => {
+  if (d.running) {
+    document.getElementById('btn-start').disabled = true;
+    document.getElementById('btn-stop').disabled = false;
+  }
+});
+
+// Load config on page load
+loadConfig();
+</script>
+</body>
+</html>

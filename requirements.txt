@@ -1,0 +1,10 @@
+requests>=2.28.0
+curl_cffi>=0.5.0
+pandas>=1.5.0
+numpy>=1.23.0
+customtkinter>=5.2.0
+matplotlib>=3.6.0
+flask>=3.0.0
+flask-socketio
+hmmlearn
+scikit-learn>=5.3.0
